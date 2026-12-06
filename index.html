@@ -896,8 +896,11 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)go()
    SETUP: paste your Gemini API key below. Use a FREE key with no billing,
    restricted to your github.io site (see DEPLOY.md). Never use a paid key here. */
 (function () {
-  var GEMINI_API_KEY = 'AQ.Ab8RN6LnkwTsYMufbNz2U-C7CJ8-rp8VlSWcJyqVQoyWHXR3cQ';
-  var MODEL = 'gemini-3.7-flash';           // change if Google renames its Flash model
+  // RECOMMENDED: paste your Cloudflare Worker address here. The key then stays in Cloudflare, not in this file.
+  var WORKER_URL = 'https://ays-list-matcher.kevinamariam.workers.dev/';   // e.g. 'https://ays-list-matcher.yourname.workers.dev'
+  // Only for testing on your own computer without a Worker. Never upload a file with a real key in it.
+  var GEMINI_API_KEY = 'PASTE_YOUR_GEMINI_KEY_HERE';
+  var MODEL = 'gemini-flash-lite-latest';   // only used for local testing without a Worker
   var MAX_TEXT = 4000, MAX_PER_10_MIN = 30;  // keeps one visitor from using up the free quota
 
 /* ---------------- retrieval (the "R" in RAG) ----------------
@@ -1084,7 +1087,14 @@ function underLimit() {
   h.push(now); try { localStorage.setItem('ays-ai-hits', JSON.stringify(h)); } catch (e) {}
   return true;
 }
+function useWorker() { return !/PASTE_YOUR_WORKER_URL/.test(WORKER_URL); }
 async function match(text, image, signal) {
+  if (useWorker()) {
+    const r = await fetch(WORKER_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text, image: image }), signal });
+    let d = {}; try { d = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(d.error || 'The AI matcher is busy right now. Please try again, or send your list on WhatsApp.');
+    return d;
+  }
   text = String(text || '').slice(0, MAX_TEXT).trim();
   if (!text && !image) throw new Error('Paste a list or add a photo first.');
   if (!underLimit()) throw new Error('Too many lists in a few minutes. Please wait a little and try again.');
@@ -1106,7 +1116,7 @@ async function match(text, image, signal) {
   out.searched = { lines: queries.length, candidates: candidates.length, catalogue: cat.products.length };
   return out;
 }
-window.AYS_AI = { match, ready: () => !/PASTE_YOUR_GEMINI_KEY/.test(GEMINI_API_KEY), retrieveForTest: async (q) => retrieve(await loadCatalog(), [q]) };
+window.AYS_AI = { match, ready: () => useWorker() || !/PASTE_YOUR_GEMINI_KEY/.test(GEMINI_API_KEY), retrieveForTest: async (q) => retrieve(await loadCatalog(), [q]) };
 })();
 </script>
 <script>document.addEventListener("DOMContentLoaded",function(){/* AYS AI List Matcher
@@ -1209,7 +1219,7 @@ window.AYS_AI = { match, ready: () => !/PASTE_YOUR_GEMINI_KEY/.test(GEMINI_API_K
     e.preventDefault(); err.textContent = '';
     var text = ta.value.trim();
     if (!text && !photo) { err.textContent = 'Paste your list or add a photo first.'; ta.focus(); return; }
-    if (!window.AYS_AI || !window.AYS_AI.ready()) { err.textContent = 'The AI matcher is not connected yet (Gemini key missing).'; return; }
+    if (!window.AYS_AI || !window.AYS_AI.ready()) { err.textContent = 'The AI matcher is not connected yet (Worker address missing).'; return; }
     go.disabled = true; go.textContent = 'Matching…';
     var msgs = ['Reading your list…', 'Checking our shelves…', 'Working out pack sizes…', 'Building your order…'], mi = 0;
     out.innerHTML = '<div class="aim-load"><div class="aim-spin" aria-hidden="true"></div><p class="aim-lm" style="margin:0;font:700 18px Poppins,sans-serif">' + msgs[0] + '</p></div>';
